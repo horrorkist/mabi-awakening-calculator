@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>마비노기 각성 경험치 계산기</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --panel-soft: #eef5f1;
+        --text: #1e2528;
+        --muted: #687376;
+        --line: #d9e0e2;
+        --accent: #1d7f5f;
+        --accent-strong: #12624a;
+        --warn-bg: #fff5dc;
+        --warn-text: #6e4b00;
+        --shadow: 0 10px 32px rgba(34, 44, 48, 0.08);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      main {
+        width: min(1180px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 32px 0 48px;
+      }
+
+      header {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 20px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+        line-height: 1.2;
+        letter-spacing: 0;
+      }
+
+      .source {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .source a {
+        color: var(--accent-strong);
+        text-underline-offset: 3px;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(280px, 360px) 1fr;
+        gap: 18px;
+        align-items: start;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+      }
+
+      .controls {
+        position: sticky;
+        top: 16px;
+        padding: 18px;
+      }
+
+      .field {
+        display: grid;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+
+      label,
+      .field-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #334044;
+      }
+
+      input[type="number"] {
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 10px 12px;
+        font-size: 16px;
+        color: var(--text);
+        background: #fff;
+      }
+
+      input[type="number"]:focus {
+        outline: 2px solid rgba(29, 127, 95, 0.22);
+        border-color: var(--accent);
+      }
+
+      .segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        overflow: hidden;
+        background: #fff;
+      }
+
+      .segmented label {
+        min-height: 42px;
+        display: grid;
+        place-items: center;
+        padding: 8px;
+        text-align: center;
+        font-size: 13px;
+        cursor: pointer;
+        color: var(--muted);
+      }
+
+      .segmented input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .segmented label:has(input:checked) {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .status {
+        display: none;
+        margin: 14px 0 0;
+        border-radius: 6px;
+        padding: 11px 12px;
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .status.is-visible {
+        display: block;
+      }
+
+      .weekly-plan {
+        margin-top: 20px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+      }
+
+      .weekly-title {
+        margin: 0 0 10px;
+        font-size: 15px;
+        line-height: 1.35;
+        font-weight: 800;
+        color: #263235;
+      }
+
+      .weekly-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .weekly-field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .weekly-field input[type="number"] {
+        min-height: 40px;
+        padding: 8px 10px;
+        font-size: 15px;
+      }
+
+      .weekly-help {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .weekly-result {
+        margin: 14px 0 0;
+        border-radius: 6px;
+        padding: 13px;
+        background: var(--panel-soft);
+        color: #244039;
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      .weekly-result strong {
+        color: var(--accent-strong);
+        font-size: 18px;
+      }
+
+      .toggle-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin: 2px 0 16px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+        cursor: pointer;
+      }
+
+      .toggle-row input {
+        width: 16px;
+        height: 16px;
+        margin: 2px 0 0;
+        accent-color: var(--accent);
+        flex: 0 0 auto;
+      }
+
+      .table-note {
+        padding: 0 14px 12px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      .summary-card {
+        padding: 16px;
+      }
+
+      .summary-label {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .summary-value {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.15;
+        font-weight: 800;
+        color: var(--accent-strong);
+      }
+
+      .summary-note {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.4;
+      }
+
+      .target {
+        margin-bottom: 18px;
+        overflow: hidden;
+      }
+
+      .target-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 18px;
+        background: var(--panel-soft);
+        border-bottom: 1px solid var(--line);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 18px;
+        line-height: 1.35;
+        letter-spacing: 0;
+      }
+
+      .target-meta {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.4;
+        text-align: right;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        min-width: 600px;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+
+      th {
+        color: #39484c;
+        font-size: 13px;
+        background: #fbfcfc;
+      }
+
+      tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .number {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .detail {
+        display: block;
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .empty {
+        padding: 22px 18px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      @media (max-width: 900px) {
+        main {
+          width: min(100% - 24px, 720px);
+          padding-top: 22px;
+        }
+
+        header,
+        .target-head {
+          display: block;
+        }
+
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        .controls {
+          position: static;
+        }
+
+        .summary-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .target-meta {
+          margin-top: 8px;
+          text-align: left;
+        }
+      }
+
+      @media (max-width: 520px) {
+        main {
+          width: calc(100% - 20px);
+        }
+
+        h1 {
+          font-size: 23px;
+        }
+
+        .summary-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .summary-value {
+          font-size: 21px;
+        }
+
+        th,
+        td {
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>각성 경험치 계산기</h1>
+          <p class="source">
+            기준 데이터:
+            <a
+              href="https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893633"
+              target="_blank"
+              rel="noreferrer"
+            >
+              7/9 정식 서버 패치 작업 변경점 안내
+            </a>
+          </p>
+        </div>
+        <p class="source">
+          현재 레벨과 경험치를 입력하면 목표별 던전 반복 횟수를 계산합니다.
+        </p>
+      </header>
+
+      <div class="layout">
+        <section class="panel controls" aria-label="계산 입력">
+          <div class="field">
+            <label for="levelInput">현재 각성 레벨</label>
+            <input
+              id="levelInput"
+              type="number"
+              min="1"
+              max="30"
+              step="1"
+              value="1"
+              inputmode="numeric"
+            />
+          </div>
+
+          <div class="field">
+            <span class="field-title">경험치 입력 방식</span>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-label="경험치 입력 방식"
+            >
+              <label>
+                <input type="radio" name="expMode" value="progress" checked />
+                레벨 내 진행치
+              </label>
+              <label>
+                <input type="radio" name="expMode" value="cumulative" />
+                누적 경험치
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label id="expInputLabel" for="expInput"
+              >현재 레벨 내 진행 경험치</label
+            >
+            <input
+              id="expInput"
+              type="number"
+              min="0"
+              step="1"
+              value="0"
+              inputmode="numeric"
+            />
+          </div>
+
+          <label class="toggle-row" for="hideMinorDungeonsInput">
+            <input id="hideMinorDungeonsInput" type="checkbox" checked />
+            <span>하위 던전 숨기기</span>
+          </label>
+
+          <div id="statusBox" class="status" role="status"></div>
+
+          <div class="weekly-plan" aria-label="주간 루틴 계산">
+            <p class="weekly-title">주간 루틴으로 만렙까지</p>
+            <div class="weekly-grid">
+              <div class="weekly-field">
+                <label for="weeklyChromInput">크롬 릴/주</label>
+                <input
+                  id="weeklyChromInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="0"
+                  inputmode="numeric"
+                />
+              </div>
+              <div class="weekly-field">
+                <label for="weeklyGlennInput">글렌 릴/주</label>
+                <input
+                  id="weeklyGlennInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="0"
+                  inputmode="numeric"
+                />
+              </div>
+              <div class="weekly-field">
+                <label for="weeklyBriInput">브리 릴/주</label>
+                <input
+                  id="weeklyBriInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="0"
+                  inputmode="numeric"
+                />
+              </div>
+              <div class="weekly-field">
+                <label for="weeklyAbyssInput">크심 릴/주</label>
+                <input
+                  id="weeklyAbyssInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value="0"
+                  inputmode="numeric"
+                />
+              </div>
+            </div>
+            <p class="weekly-help">
+              기준: 크롬 일반 1,700, 글렌 일반 1,700, 브리 1~3단계 총 2,000,
+              크롬 심연 2,000 경험치
+            </p>
+            <div id="weeklyResult" class="weekly-result" role="status"></div>
+          </div>
+        </section>
+
+        <section aria-label="계산 결과">
+          <div class="summary-grid" id="summaryGrid"></div>
+          <div id="targetResults"></div>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const AWAKENING_DATA = {
+        source: {
+          title: "[공지] (수정) 7/9(목) 정식 서버 패치 작업 변경점 안내",
+          url: "https://mabinogi.nexon.com/page/news/notice_view.asp?id=4893633",
+          publishedAt: "2026.07.07 18:00",
+          extractedAt: "2026-07-11",
+        },
+        awakeningExpByDungeon: [
+          { dungeon: "하드모드 울라 상급 던전", exp: 50 },
+          { dungeon: "테흐 두인 미션 (일반)", exp: 50 },
+          { dungeon: "테흐 두인 미션 (어려움)", exp: 100 },
+          { dungeon: "몽환의 라비 던전 (일반)", exp: 200 },
+          { dungeon: "몽환의 라비 던전 (꿈속의 유혹)", exp: 300 },
+          { dungeon: "크롬 바스 (쉬움)", exp: 1500 },
+          { dungeon: "글렌 베르나 (쉬움)", exp: 1500 },
+          { dungeon: "크롬 바스 (일반)", exp: 1700 },
+          { dungeon: "글렌 베르나 (일반)", exp: 1700 },
+          { dungeon: "글렌 베르나 (태고의 겨울)", exp: 1900 },
+          {
+            dungeon: "브리 레흐 (1단계, 2단계, 3단계)",
+            exp: 2000,
+            breakdown: [
+              { stage: "1단계", exp: 500 },
+              { stage: "2단계", exp: 500 },
+              { stage: "3단계", exp: 1000 },
+            ],
+          },
+          { dungeon: "크롬 바스 (심연)", exp: 2000 },
+          { dungeon: "브리 레흐 (믿음의 균열)", exp: 2200 },
+        ],
+        requiredCumulativeExpByAwakeningLevel: [
+          { level: 1, cumulativeExp: 0, note: "각성 퀘스트 완료 시 달성" },
+          { level: 2, cumulativeExp: 700 },
+          { level: 3, cumulativeExp: 2135 },
+          { level: 4, cumulativeExp: 4306 },
+          { level: 5, cumulativeExp: 7214 },
+          { level: 6, cumulativeExp: 10859 },
+          { level: 7, cumulativeExp: 15241 },
+          { level: 8, cumulativeExp: 20360 },
+          { level: 9, cumulativeExp: 26215 },
+          { level: 10, cumulativeExp: 32807 },
+          { level: 11, cumulativeExp: 40136 },
+          { level: 12, cumulativeExp: 48202 },
+          { level: 13, cumulativeExp: 57005 },
+          { level: 14, cumulativeExp: 66545 },
+          { level: 15, cumulativeExp: 76822 },
+          { level: 16, cumulativeExp: 87835 },
+          { level: 17, cumulativeExp: 99585 },
+          { level: 18, cumulativeExp: 112072 },
+          { level: 19, cumulativeExp: 125296 },
+          { level: 20, cumulativeExp: 139257 },
+          { level: 21, cumulativeExp: 153955 },
+          { level: 22, cumulativeExp: 169389 },
+          { level: 23, cumulativeExp: 185560 },
+          { level: 24, cumulativeExp: 202468 },
+          { level: 25, cumulativeExp: 220113 },
+          { level: 26, cumulativeExp: 238495 },
+          { level: 27, cumulativeExp: 257614 },
+          { level: 28, cumulativeExp: 277469 },
+          { level: 29, cumulativeExp: 298061 },
+          { level: 30, cumulativeExp: 319390 },
+        ],
+      };
+
+      const MILESTONE_LEVELS = [5, 10, 15, 20];
+      const MAX_LEVEL = 30;
+      const MINOR_DUNGEON_COUNT = 5;
+      const WEEKLY_DUNGEON_PLAN = [
+        { key: "chrom", label: "크롬", exp: 1700 },
+        { key: "glenn", label: "글렌", exp: 1700 },
+        { key: "bri", label: "브리", exp: 2000 },
+        { key: "abyss", label: "크심", exp: 2000 },
+      ];
+
+      const levelInput = document.querySelector("#levelInput");
+      const expInput = document.querySelector("#expInput");
+      const expInputLabel = document.querySelector("#expInputLabel");
+      const statusBox = document.querySelector("#statusBox");
+      const summaryGrid = document.querySelector("#summaryGrid");
+      const targetResults = document.querySelector("#targetResults");
+      const weeklyResult = document.querySelector("#weeklyResult");
+      const hideMinorDungeonsInput = document.querySelector(
+        "#hideMinorDungeonsInput",
+      );
+      const modeInputs = document.querySelectorAll("input[name='expMode']");
+      const weeklyInputs = {
+        chrom: document.querySelector("#weeklyChromInput"),
+        glenn: document.querySelector("#weeklyGlennInput"),
+        bri: document.querySelector("#weeklyBriInput"),
+        abyss: document.querySelector("#weeklyAbyssInput"),
+      };
+
+      // 숫자를 한국어 UI에 맞는 천 단위 문자열로 표시합니다.
+      function formatNumber(value) {
+        return Math.max(0, Math.ceil(value)).toLocaleString("ko-KR");
+      }
+
+      // 사용자 입력 숫자를 범위 안의 정수로 정리합니다.
+      function clampInteger(value, min, max) {
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isNaN(parsed)) {
+          return min;
+        }
+        return Math.min(Math.max(parsed, min), max);
+      }
+
+      // 현재 선택된 경험치 입력 방식을 반환합니다.
+      function getSelectedMode() {
+        return document.querySelector("input[name='expMode']:checked").value;
+      }
+
+      // 특정 각성 레벨의 누적 경험치를 찾습니다.
+      function getCumulativeExpForLevel(level) {
+        return AWAKENING_DATA.requiredCumulativeExpByAwakeningLevel.find(
+          (entry) => entry.level === level,
+        ).cumulativeExp;
+      }
+
+      // 현재 누적 경험치보다 큰 가장 가까운 레벨 목표를 찾습니다.
+      function findNextLevelTarget(currentCumulativeExp) {
+        return (
+          AWAKENING_DATA.requiredCumulativeExpByAwakeningLevel.find(
+            (entry) => entry.cumulativeExp > currentCumulativeExp,
+          ) || null
+        );
+      }
+
+      // 현재 누적 경험치보다 큰 다음 마일스톤 목표를 찾습니다.
+      function findNextMilestoneTarget(currentCumulativeExp) {
+        return (
+          MILESTONE_LEVELS.map((level) => ({
+            level,
+            cumulativeExp: getCumulativeExpForLevel(level),
+          })).find((entry) => entry.cumulativeExp > currentCumulativeExp) ||
+          null
+        );
+      }
+
+      // 표시 옵션에 따라 필요 횟수 표에 보여줄 던전 목록을 고릅니다.
+      function getVisibleDungeons() {
+        return hideMinorDungeonsInput.checked
+          ? AWAKENING_DATA.awakeningExpByDungeon.slice(MINOR_DUNGEON_COUNT)
+          : AWAKENING_DATA.awakeningExpByDungeon;
+      }
+
+      // 던전 하나만 반복한다고 가정했을 때 목표까지 필요한 횟수를 계산합니다.
+      function buildDungeonRuns(requiredExp) {
+        return getVisibleDungeons().map((entry) => ({
+          ...entry,
+          runs: requiredExp <= 0 ? 0 : Math.ceil(requiredExp / entry.exp),
+        }));
+      }
+
+      // 주간 루틴 입력값을 읽고 주당 획득 경험치를 계산합니다.
+      function readWeeklyPlan() {
+        return WEEKLY_DUNGEON_PLAN.reduce(
+          (plan, dungeon) => {
+            const runs = clampInteger(
+              weeklyInputs[dungeon.key].value,
+              0,
+              Number.MAX_SAFE_INTEGER,
+            );
+            weeklyInputs[dungeon.key].value = runs;
+            plan.runs[dungeon.key] = runs;
+            plan.weeklyExp += runs * dungeon.exp;
+            return plan;
+          },
+          { runs: {}, weeklyExp: 0 },
+        );
+      }
+
+      // 입력값을 기반으로 현재 누적 경험치와 경고 문구를 계산합니다.
+      function readCurrentState() {
+        const level = clampInteger(levelInput.value, 1, MAX_LEVEL);
+        const rawExp = Math.max(
+          0,
+          clampInteger(expInput.value, 0, Number.MAX_SAFE_INTEGER),
+        );
+        const mode = getSelectedMode();
+        const levelBaseExp = getCumulativeExpForLevel(level);
+        const nextLevel =
+          AWAKENING_DATA.requiredCumulativeExpByAwakeningLevel.find(
+            (entry) => entry.level === level + 1,
+          );
+        const currentCumulativeExp =
+          mode === "progress" ? levelBaseExp + rawExp : rawExp;
+        const warnings = [];
+
+        levelInput.value = level;
+        expInput.value = rawExp;
+
+        if (
+          mode === "progress" &&
+          nextLevel &&
+          currentCumulativeExp >= nextLevel.cumulativeExp
+        ) {
+          warnings.push(
+            "현재 레벨 내 진행치가 다음 레벨 요구량을 넘었습니다. 계산은 입력값을 더한 누적 경험치 기준으로 계속 진행합니다.",
+          );
+        }
+
+        if (mode === "cumulative" && currentCumulativeExp < levelBaseExp) {
+          warnings.push(
+            "입력한 누적 경험치가 현재 레벨의 시작 누적 경험치보다 낮습니다. 레벨과 누적 경험치를 다시 확인해 주세요.",
+          );
+        }
+
+        return { level, rawExp, mode, currentCumulativeExp, warnings };
+      }
+
+      // 목표별 남은 경험치와 표시용 제목을 구성합니다.
+      function buildTargets(currentCumulativeExp) {
+        const nextLevelTarget = findNextLevelTarget(currentCumulativeExp);
+        const milestoneTarget = findNextMilestoneTarget(currentCumulativeExp);
+        const maxLevelExp = getCumulativeExpForLevel(MAX_LEVEL);
+
+        return [
+          {
+            key: "nextLevel",
+            title: nextLevelTarget
+              ? `다음 레벨 (${nextLevelTarget.level}레벨)`
+              : "다음 레벨",
+            meta: nextLevelTarget
+              ? `목표 누적 ${formatNumber(nextLevelTarget.cumulativeExp)}`
+              : "이미 30레벨 목표에 도달했습니다.",
+            requiredExp: nextLevelTarget
+              ? Math.max(
+                  0,
+                  nextLevelTarget.cumulativeExp - currentCumulativeExp,
+                )
+              : 0,
+          },
+          {
+            key: "maxLevel",
+            title: "30레벨",
+            meta: `목표 누적 ${formatNumber(maxLevelExp)}`,
+            requiredExp: Math.max(0, maxLevelExp - currentCumulativeExp),
+          },
+          {
+            key: "milestone",
+            title: milestoneTarget
+              ? `다음 마일스톤 (${milestoneTarget.level}레벨)`
+              : "다음 마일스톤",
+            meta: milestoneTarget
+              ? `목표 누적 ${formatNumber(milestoneTarget.cumulativeExp)}`
+              : "남은 마일스톤 없음",
+            requiredExp: milestoneTarget
+              ? Math.max(
+                  0,
+                  milestoneTarget.cumulativeExp - currentCumulativeExp,
+                )
+              : 0,
+            isEmpty: !milestoneTarget,
+          },
+        ];
+      }
+
+      // 목표 결과의 던전별 반복 횟수 표를 렌더링합니다.
+      function renderDungeonTable(requiredExp, isEmpty) {
+        if (isEmpty) {
+          return '<div class="empty">남은 마일스톤이 없습니다.</div>';
+        }
+
+        const rows = buildDungeonRuns(requiredExp)
+          .map((entry) => {
+            const detail = entry.breakdown
+              ? `<span class="detail">${entry.breakdown.map((part) => `${part.stage} ${formatNumber(part.exp)}`).join(", ")}</span>`
+              : "";
+            return `
+          <tr>
+            <td>${entry.dungeon}${detail}</td>
+            <td class="number">${formatNumber(entry.exp)}</td>
+            <td class="number">${formatNumber(entry.runs)}</td>
+          </tr>
+        `;
+          })
+          .join("");
+        const hiddenNote = hideMinorDungeonsInput.checked
+          ? `<div class="table-note">하드모드 울라 상급 던전부터 몽환의 라비 던전(꿈속의 유혹)까지 ${MINOR_DUNGEON_COUNT}개 항목을 숨겼습니다.</div>`
+          : "";
+
+        return `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>던전</th>
+                <th class="number">1회 경험치</th>
+                <th class="number">필요 횟수</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        ${hiddenNote}
+      `;
+      }
+
+      // 상단 요약 카드를 현재 계산 결과로 갱신합니다.
+      function renderSummary(state, targets) {
+        const nextLevel = targets.find((target) => target.key === "nextLevel");
+        const maxLevel = targets.find((target) => target.key === "maxLevel");
+        const milestone = targets.find((target) => target.key === "milestone");
+        const cards = [
+          {
+            label: "현재 누적 경험치",
+            value: formatNumber(state.currentCumulativeExp),
+            note:
+              state.mode === "progress"
+                ? `${state.level}레벨 시작값 + 진행치`
+                : "누적 경험치 입력값",
+          },
+          {
+            label: "다음 레벨까지",
+            value: formatNumber(nextLevel.requiredExp),
+            note: nextLevel.meta,
+          },
+          {
+            label: "30레벨까지",
+            value: formatNumber(maxLevel.requiredExp),
+            note: maxLevel.requiredExp === 0 ? "30레벨 완료" : maxLevel.meta,
+          },
+          {
+            label: "다음 마일스톤까지",
+            value: milestone.isEmpty
+              ? "없음"
+              : formatNumber(milestone.requiredExp),
+            note: milestone.meta,
+          },
+        ];
+
+        summaryGrid.innerHTML = cards
+          .map(
+            (card) => `
+        <article class="panel summary-card">
+          <p class="summary-label">${card.label}</p>
+          <p class="summary-value">${card.value}</p>
+          <p class="summary-note">${card.note}</p>
+        </article>
+      `,
+          )
+          .join("");
+      }
+
+      // 목표별 결과 영역을 현재 계산 결과로 갱신합니다.
+      function renderTargets(targets) {
+        targetResults.innerHTML = targets
+          .map(
+            (target) => `
+        <article class="panel target">
+          <div class="target-head">
+            <h2>${target.title}</h2>
+            <p class="target-meta">남은 경험치 ${formatNumber(target.requiredExp)}<br>${target.meta}</p>
+          </div>
+          ${renderDungeonTable(target.requiredExp, target.isEmpty)}
+        </article>
+      `,
+          )
+          .join("");
+      }
+
+      // 경고 메시지 영역을 표시하거나 숨깁니다.
+      function renderWarnings(warnings) {
+        statusBox.classList.toggle("is-visible", warnings.length > 0);
+        statusBox.textContent = warnings.join(" ");
+      }
+
+      // 주간 루틴 기준으로 30레벨까지 필요한 주 수를 표시합니다.
+      function renderWeeklyResult(currentCumulativeExp) {
+        const weeklyPlan = readWeeklyPlan();
+        const remainingExp = Math.max(
+          0,
+          getCumulativeExpForLevel(MAX_LEVEL) - currentCumulativeExp,
+        );
+
+        if (remainingExp === 0) {
+          weeklyResult.innerHTML =
+            "이미 30레벨 목표에 도달했습니다. <strong>0주</strong>";
+          return;
+        }
+
+        if (weeklyPlan.weeklyExp === 0) {
+          weeklyResult.textContent =
+            "주간 릴 수를 입력하면 30레벨까지 걸리는 주 수를 계산합니다.";
+          return;
+        }
+
+        const weeks = Math.ceil(remainingExp / weeklyPlan.weeklyExp);
+        const runsText = WEEKLY_DUNGEON_PLAN.map(
+          (dungeon) =>
+            `${dungeon.label} ${formatNumber(weeklyPlan.runs[dungeon.key])}릴`,
+        ).join(", ");
+
+        weeklyResult.innerHTML = `
+        주당 ${formatNumber(weeklyPlan.weeklyExp)} exp, 만렙까지 <strong>${formatNumber(weeks)}주</strong>
+      `;
+      }
+
+      // 입력 방식 변경에 맞춰 경험치 입력 라벨을 갱신합니다.
+      function updateInputLabel() {
+        expInputLabel.textContent =
+          getSelectedMode() === "progress"
+            ? "현재 레벨 내 진행 경험치"
+            : "현재 누적 경험치";
+      }
+
+      // 전체 계산을 다시 수행하고 화면을 갱신합니다.
+      function updateCalculator() {
+        updateInputLabel();
+        const state = readCurrentState();
+        const targets = buildTargets(state.currentCumulativeExp);
+
+        renderWarnings(state.warnings);
+        renderSummary(state, targets);
+        renderTargets(targets);
+        renderWeeklyResult(state.currentCumulativeExp);
+      }
+
+      levelInput.addEventListener("input", updateCalculator);
+      expInput.addEventListener("input", updateCalculator);
+      hideMinorDungeonsInput.addEventListener("change", updateCalculator);
+      modeInputs.forEach((input) =>
+        input.addEventListener("change", updateCalculator),
+      );
+      Object.values(weeklyInputs).forEach((input) =>
+        input.addEventListener("input", updateCalculator),
+      );
+
+      updateCalculator();
+    </script>
+  </body>
+</html>
