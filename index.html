@@ -91,8 +91,7 @@
         margin-bottom: 16px;
       }
 
-      label,
-      .field-title {
+      label {
         font-size: 13px;
         font-weight: 700;
         color: #334044;
@@ -112,37 +111,6 @@
       input[type="number"]:focus {
         outline: 2px solid rgba(29, 127, 95, 0.22);
         border-color: var(--accent);
-      }
-
-      .segmented {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        border: 1px solid var(--line);
-        border-radius: 6px;
-        overflow: hidden;
-        background: #fff;
-      }
-
-      .segmented label {
-        min-height: 42px;
-        display: grid;
-        place-items: center;
-        padding: 8px;
-        text-align: center;
-        font-size: 13px;
-        cursor: pointer;
-        color: var(--muted);
-      }
-
-      .segmented input {
-        position: absolute;
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      .segmented label:has(input:checked) {
-        background: var(--accent);
-        color: #fff;
       }
 
       .status {
@@ -239,9 +207,54 @@
         line-height: 1.45;
       }
 
+      .current-status {
+        margin: 0 0 16px;
+        border-radius: 8px;
+        padding: 14px;
+        background: var(--panel-soft);
+        color: #244039;
+      }
+
+      .current-status-title {
+        margin: 0 0 10px;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .current-status-level {
+        margin: 0;
+        color: var(--accent-strong);
+        font-size: 24px;
+        line-height: 1.15;
+        font-weight: 800;
+      }
+
+      .current-status-detail {
+        margin: 8px 0 0;
+        color: #3d514c;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      .progress-track {
+        height: 8px;
+        margin-top: 12px;
+        border-radius: 999px;
+        background: #d5e4dd;
+        overflow: hidden;
+      }
+
+      .progress-bar {
+        height: 100%;
+        width: 0;
+        border-radius: inherit;
+        background: var(--accent);
+      }
+
       .summary-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(150px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         gap: 12px;
         margin-bottom: 18px;
       }
@@ -422,47 +435,14 @@
           </p>
         </div>
         <p class="source">
-          현재 레벨과 경험치를 입력하면 목표별 던전 반복 횟수를 계산합니다.
+          게임 내 누적 경험치를 입력하면 목표별 던전 반복 횟수를 계산합니다.
         </p>
       </header>
 
       <div class="layout">
         <section class="panel controls" aria-label="계산 입력">
           <div class="field">
-            <label for="levelInput">현재 각성 레벨</label>
-            <input
-              id="levelInput"
-              type="number"
-              min="1"
-              max="30"
-              step="1"
-              value="1"
-              inputmode="numeric"
-            />
-          </div>
-
-          <div class="field">
-            <span class="field-title">경험치 입력 방식</span>
-            <div
-              class="segmented"
-              role="radiogroup"
-              aria-label="경험치 입력 방식"
-            >
-              <label>
-                <input type="radio" name="expMode" value="progress" checked />
-                레벨 내 진행치
-              </label>
-              <label>
-                <input type="radio" name="expMode" value="cumulative" />
-                누적 경험치
-              </label>
-            </div>
-          </div>
-
-          <div class="field">
-            <label id="expInputLabel" for="expInput"
-              >현재 레벨 내 진행 경험치</label
-            >
+            <label for="expInput">현재 누적 경험치</label>
             <input
               id="expInput"
               type="number"
@@ -472,6 +452,12 @@
               inputmode="numeric"
             />
           </div>
+
+          <div
+            id="currentStatus"
+            class="current-status"
+            aria-live="polite"
+          ></div>
 
           <label class="toggle-row" for="hideMinorDungeonsInput">
             <input id="hideMinorDungeonsInput" type="checkbox" checked />
@@ -618,9 +604,8 @@
         { key: "abyss", label: "크심", exp: 2000 },
       ];
 
-      const levelInput = document.querySelector("#levelInput");
       const expInput = document.querySelector("#expInput");
-      const expInputLabel = document.querySelector("#expInputLabel");
+      const currentStatus = document.querySelector("#currentStatus");
       const statusBox = document.querySelector("#statusBox");
       const summaryGrid = document.querySelector("#summaryGrid");
       const targetResults = document.querySelector("#targetResults");
@@ -628,7 +613,6 @@
       const hideMinorDungeonsInput = document.querySelector(
         "#hideMinorDungeonsInput",
       );
-      const modeInputs = document.querySelectorAll("input[name='expMode']");
       const weeklyInputs = {
         chrom: document.querySelector("#weeklyChromInput"),
         glenn: document.querySelector("#weeklyGlennInput"),
@@ -648,11 +632,6 @@
           return min;
         }
         return Math.min(Math.max(parsed, min), max);
-      }
-
-      // 현재 선택된 경험치 입력 방식을 반환합니다.
-      function getSelectedMode() {
-        return document.querySelector("input[name='expMode']:checked").value;
       }
 
       // 특정 각성 레벨의 누적 경험치를 찾습니다.
@@ -680,6 +659,50 @@
           })).find((entry) => entry.cumulativeExp > currentCumulativeExp) ||
           null
         );
+      }
+
+      // 누적 경험치로 현재 레벨과 레벨 구간 안의 진행률을 계산합니다.
+      function getCurrentLevelProgress(currentCumulativeExp) {
+        const levels = AWAKENING_DATA.requiredCumulativeExpByAwakeningLevel;
+        const currentLevelEntry = [...levels]
+          .reverse()
+          .find((entry) => entry.cumulativeExp <= currentCumulativeExp);
+        const currentLevel = currentLevelEntry ? currentLevelEntry.level : 1;
+        const nextLevelEntry = levels.find(
+          (entry) => entry.level === currentLevel + 1,
+        );
+
+        if (!nextLevelEntry) {
+          return {
+            level: MAX_LEVEL,
+            currentCumulativeExp,
+            currentLevelCumulativeExp: getCumulativeExpForLevel(MAX_LEVEL),
+            nextLevelCumulativeExp: getCumulativeExpForLevel(MAX_LEVEL),
+            segmentExp: 0,
+            segmentRequiredExp: 0,
+            percent: 100,
+            isMaxLevel: true,
+          };
+        }
+
+        const segmentExp = Math.max(
+          0,
+          currentCumulativeExp - currentLevelEntry.cumulativeExp,
+        );
+        const segmentRequiredExp =
+          nextLevelEntry.cumulativeExp - currentLevelEntry.cumulativeExp;
+        const percent = Math.min(100, (segmentExp / segmentRequiredExp) * 100);
+
+        return {
+          level: currentLevel,
+          currentCumulativeExp,
+          currentLevelCumulativeExp: currentLevelEntry.cumulativeExp,
+          nextLevelCumulativeExp: nextLevelEntry.cumulativeExp,
+          segmentExp,
+          segmentRequiredExp,
+          percent,
+          isMaxLevel: false,
+        };
       }
 
       // 표시 옵션에 따라 필요 횟수 표에 보여줄 던전 목록을 고릅니다.
@@ -717,41 +740,21 @@
 
       // 입력값을 기반으로 현재 누적 경험치와 경고 문구를 계산합니다.
       function readCurrentState() {
-        const level = clampInteger(levelInput.value, 1, MAX_LEVEL);
-        const rawExp = Math.max(
+        const currentCumulativeExp = Math.max(
           0,
           clampInteger(expInput.value, 0, Number.MAX_SAFE_INTEGER),
         );
-        const mode = getSelectedMode();
-        const levelBaseExp = getCumulativeExpForLevel(level);
-        const nextLevel =
-          AWAKENING_DATA.requiredCumulativeExpByAwakeningLevel.find(
-            (entry) => entry.level === level + 1,
-          );
-        const currentCumulativeExp =
-          mode === "progress" ? levelBaseExp + rawExp : rawExp;
         const warnings = [];
 
-        levelInput.value = level;
-        expInput.value = rawExp;
+        expInput.value = currentCumulativeExp;
 
-        if (
-          mode === "progress" &&
-          nextLevel &&
-          currentCumulativeExp >= nextLevel.cumulativeExp
-        ) {
+        if (currentCumulativeExp > getCumulativeExpForLevel(MAX_LEVEL)) {
           warnings.push(
-            "현재 레벨 내 진행치가 다음 레벨 요구량을 넘었습니다. 계산은 입력값을 더한 누적 경험치 기준으로 계속 진행합니다.",
+            "입력한 누적 경험치가 30레벨 요구량보다 높습니다. 목표 계산은 30레벨 완료 상태로 표시합니다.",
           );
         }
 
-        if (mode === "cumulative" && currentCumulativeExp < levelBaseExp) {
-          warnings.push(
-            "입력한 누적 경험치가 현재 레벨의 시작 누적 경험치보다 낮습니다. 레벨과 누적 경험치를 다시 확인해 주세요.",
-          );
-        }
-
-        return { level, rawExp, mode, currentCumulativeExp, warnings };
+        return { currentCumulativeExp, warnings };
       }
 
       // 목표별 남은 경험치와 표시용 제목을 구성합니다.
@@ -849,14 +852,6 @@
         const milestone = targets.find((target) => target.key === "milestone");
         const cards = [
           {
-            label: "현재 누적 경험치",
-            value: formatNumber(state.currentCumulativeExp),
-            note:
-              state.mode === "progress"
-                ? `${state.level}레벨 시작값 + 진행치`
-                : "누적 경험치 입력값",
-          },
-          {
             label: "다음 레벨까지",
             value: formatNumber(nextLevel.requiredExp),
             note: nextLevel.meta,
@@ -911,6 +906,23 @@
         statusBox.textContent = warnings.join(" ");
       }
 
+      // 좌측 패널에 현재 레벨과 누적 경험치, 구간 진행률을 표시합니다.
+      function renderCurrentStatus(currentCumulativeExp) {
+        const levelProgress = getCurrentLevelProgress(currentCumulativeExp);
+        const statusDetail = levelProgress.isMaxLevel
+          ? `누적 ${formatNumber(currentCumulativeExp)} / ${formatNumber(levelProgress.nextLevelCumulativeExp)} (100%)`
+          : `누적 ${formatNumber(currentCumulativeExp)} / ${formatNumber(levelProgress.nextLevelCumulativeExp)} · 구간 ${levelProgress.percent.toFixed(2)}%`;
+
+        currentStatus.innerHTML = `
+          <p class="current-status-title">현재 각성 레벨 및 경험치 현황</p>
+          <p class="current-status-level">${levelProgress.level}레벨</p>
+          <p class="current-status-detail">${statusDetail}</p>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-bar" style="width: ${levelProgress.percent}%"></div>
+          </div>
+        `;
+      }
+
       // 주간 루틴 기준으로 30레벨까지 필요한 주 수를 표시합니다.
       function renderWeeklyResult(currentCumulativeExp) {
         const weeklyPlan = readWeeklyPlan();
@@ -942,32 +954,20 @@
       `;
       }
 
-      // 입력 방식 변경에 맞춰 경험치 입력 라벨을 갱신합니다.
-      function updateInputLabel() {
-        expInputLabel.textContent =
-          getSelectedMode() === "progress"
-            ? "현재 레벨 내 진행 경험치"
-            : "현재 누적 경험치";
-      }
-
       // 전체 계산을 다시 수행하고 화면을 갱신합니다.
       function updateCalculator() {
-        updateInputLabel();
         const state = readCurrentState();
         const targets = buildTargets(state.currentCumulativeExp);
 
         renderWarnings(state.warnings);
+        renderCurrentStatus(state.currentCumulativeExp);
         renderSummary(state, targets);
         renderTargets(targets);
         renderWeeklyResult(state.currentCumulativeExp);
       }
 
-      levelInput.addEventListener("input", updateCalculator);
       expInput.addEventListener("input", updateCalculator);
       hideMinorDungeonsInput.addEventListener("change", updateCalculator);
-      modeInputs.forEach((input) =>
-        input.addEventListener("change", updateCalculator),
-      );
       Object.values(weeklyInputs).forEach((input) =>
         input.addEventListener("input", updateCalculator),
       );
